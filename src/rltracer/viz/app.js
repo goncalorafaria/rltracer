@@ -126,6 +126,21 @@ async function loadTrace(id, button) {
   setStatus("trajectory " + id + " · " + trace.messages.length + " messages");
 }
 
+function hydrateJudgeAudit(audit) {
+  if (!audit) return audit;
+  const traces = new Map();
+  for (const attempt of audit.judge_response?.judge_trace?.attempts || []) {
+    for (const judgment of attempt.judgments || []) {
+      if (judgment.trace) traces.set(judgment.rubric_index, judgment.trace);
+    }
+  }
+  const rubrics = new Map((audit.rubrics || []).map(r => [r.rubric_id, r]));
+  return {...audit, judgments: (audit.judgments || []).map(j => {
+    const id = j.rubric_id ?? j.rubric_index;
+    return {...(rubrics.get(id) || {}), ...j, trace: j.trace || traces.get(id)};
+  })};
+}
+
 function renderJudgeAudit(audit) {
   const judgments = Array.isArray(audit?.judgments) ? audit.judgments : [];
   if (!judgments.length) return "";
@@ -159,7 +174,8 @@ function renderReplayConversation(messages) {
 }
 
 function renderLoadedTrace(trace) {
-  const metadata = trace.metadata || {};
+  const metadata = {...(trace.metadata || {})};
+  metadata.judge_audit = hydrateJudgeAudit(metadata.judge_audit);
   const context = metadata.task_type === "RubricHubJudgeTask"
     ? '<section class="judge-context"><h2>Judge rollout</h2><p>' +
       escapeHtml(metadata.environment || "") +

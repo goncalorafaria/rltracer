@@ -6,7 +6,7 @@ import json
 import hashlib
 import threading
 from http import HTTPStatus
-from http.server import HTTPServer, SimpleHTTPRequestHandler
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
@@ -101,6 +101,10 @@ class TraceRegistry:
             raise ValueError(f"Not a directory: {selected}")
         children = []
         for child in sorted(directory.iterdir(), key=lambda item: item.name.casefold()):
+            if self.input_format == "workflow-jsonl" and child.is_file() and child.suffix == ".jsonl":
+                children.append({"name": child.stem, "path": str(child.relative_to(self.browse_root)),
+                                 "is_trace_run": True, "step_count": 1, "latest_step": 0})
+                continue
             run_default = child / "run_default"
             if not child.is_dir() or child.name.startswith(".") or not run_default.is_dir():
                 continue
@@ -174,7 +178,7 @@ def make_handler(registry: TraceRegistry, team_view: bool = False):
             super().__init__(*args, directory=str(WEB_ROOT), **kwargs)
 
         def do_GET(self) -> None:
-            if registry.input_format == "file-monitor" and self.path.startswith("/api/"):
+            if registry.input_format in {"file-monitor", "workflow-jsonl"} and self.path.startswith("/api/") and self.path.split("?", 1)[0] != "/api/config":
                 with monitor_lock:
                     return self._do_GET()
             return self._do_GET()
@@ -187,7 +191,7 @@ def make_handler(registry: TraceRegistry, team_view: bool = False):
             selected_run = query.get("run", [None])[0]
             if path == "/api/config":
                 return send(self, {"team_view": team_view})
-            if not team_view and (path in {"/teams.html", "/teams.js", "/causal.js", "/team-messages.js"}
+            if not team_view and (path in {"/teams.html", "/teams.js", "/causal.js", "/chronological.js", "/team-messages.js"}
                                   or (path.startswith("/api/steps/") and path.endswith("/teams"))):
                 return send(self, {"error": "Team view is disabled; launch with --team-view"}, HTTPStatus.NOT_FOUND)
             if split not in {None, "train", "eval"}:
@@ -311,11 +315,6 @@ def serve(
         raise ValueError("provide --run or --browse-root")
     if input_format not in {"primerl", "workflow-jsonl", "file-monitor"}:
         raise ValueError("input_format must be primerl, workflow-jsonl, or file-monitor")
-    if input_format == "workflow-jsonl" and browse_root:
-        raise ValueError(
-            "--browse-root is not supported with workflow-jsonl; "
-            "pass one JSONL file with --run"
-        )
     if input_format == "primerl" and not tokenizer:
         raise ValueError("--tokenizer is required with --input-format primerl")
     run_path = Path(run) if run else None
@@ -327,7 +326,7 @@ def serve(
     if browse_path:
         print(f"Browse root: {browse_path.resolve()}")
     try:
-        HTTPServer((host, port), make_handler(registry, team_view=team_view)).serve_forever()
+        ThreadingHTTPServer((host, port), make_handler(registry, team_view=team_view)).serve_forever()
     finally:
         registry.close()
 

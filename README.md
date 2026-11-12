@@ -342,3 +342,22 @@ Teams are grouped by `society.botbook_session_id`.
 If the team list is empty, check the selected step/split and that the exported
 traces retain `info.society.botbook_session_id`, `agent.name`, and their messages.
 The text-only format does not reconstruct missing team membership.
+
+### Viewing exported multi-agent search episodes
+
+For a downloaded archive with `raw/n2`, `raw/n4`, `raw/n8`, and `raw/n16`
+folders of native Society episodes, build a file-monitor stream with:
+
+```bash
+python scripts/export_search_episodes.py /path/to/search-agent-traces
+python -m rltracer.viz.server \
+  --run=/path/to/search-agent-traces/rltracer \
+  --input-format=file-monitor \
+  --index-path=/path/to/search-agent-traces/viewer-index.sqlite3 \
+  --host=127.0.0.1 --port=8080 --team-view
+```
+
+Open `http://localhost:8080/?split=eval&step=1&agents=8`. Change `agents` to
+2, 4, 8, or 16, or omit it to show every size. The importer preserves the raw
+files and marks these generation traces as ungraded: execution completion does
+not imply a correct answer. Shared question IDs are separated by agent count.
