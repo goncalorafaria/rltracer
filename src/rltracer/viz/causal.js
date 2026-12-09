@@ -14,7 +14,7 @@ window.RLTracerCausal = (() => {
       const name = message.name || calls.get(message.tool_call_id);
       // Older traces can omit the tool name and ID; the inbox schema is distinctive.
       if (name === 'read_messages' || (!name && Array.isArray(body?.messages))) {
-        reads.push({message, items: Array.isArray(body?.messages) ? body.messages : null});
+        reads.push({message, items: Array.isArray(body?.messages) ? body.messages.map(item => RLTracerTeamMessages.normalizeInboxItem(item)) : null});
       }
     }
     return reads;
@@ -37,10 +37,13 @@ window.RLTracerCausal = (() => {
       } else if (event.event === 'inbox_read') {
         const offset = offsets.get(who) || 0;
         row.read = (reads.get(who) || [])[offset]; offsets.set(who, offset+1);
-        if (row.read?.items?.length === event.received) {
+        row.received = RLTracerTeamMessages.inboxCount(event, row.read?.items);
+        if (Array.isArray(row.read?.items) && row.read.items.length === row.received) {
           for (const item of row.read.items) {
             const candidates = sends.filter(s => s.event.sender === item.user_id && s.event.text === item.text &&
-              (s.event.to === 'all' || s.event.to === who) && s.who !== who && !s.used.has(who));
+              (item.send_event == null || s.event.source_event_id === item.send_event) &&
+              (s.event.to === 'all' || s.event.to === who || (Array.isArray(s.event.to) && s.event.to.includes(who))) &&
+              !s.used.has(who));
             if (candidates.length === 1) {
               const send = candidates[0]; send.used.add(who);
               row.links.push({send, item}); send.targets.push(row);
@@ -94,9 +97,9 @@ window.RLTracerCausal = (() => {
         body='<p>'+escape(event.text)+'</p><div class="muted">Send completed; inbox contents still need to be read.</div>';
         body+=row.targets.length ? '<p>'+row.targets.map(r => '<a href="#causal-event-'+r.index+'">Read by '+escape(r.who)+' · #'+(r.index+1)+' ↓</a>').join('<br>')+'</p>' : '<p class="muted">No uniquely matched read in the saved trace.</p>';
       } else if (event.event === 'inbox_read') {
-        title='Read inbox · '+event.received+' messages'; cls='read';
+        title='Read inbox · '+(row.received ?? 'unknown')+' messages'; cls='read';
         if (row.unaligned) body+='<p class="muted">Read payload could not be aligned reliably; message links omitted.</p>';
-        else if (row.read) body+=RLTracerTeamMessages.render(row.read.message, {links: row.links, heading: false});
+        else if (row.read) body+=RLTracerTeamMessages.render(row.read.message, {links: row.links, heading: false, compact: true});
         if (event.omitted) body+='<p class="muted">'+event.omitted+' messages omitted by the harness.</p>';
       } else if (event.event === 'agent_wait' || event.event === 'agent_wait_end') {
         const ended = event.event === 'agent_wait_end';
