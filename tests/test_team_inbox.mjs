@@ -52,3 +52,12 @@ if (process.argv[2]) {
  assert.ok(!chrono.includes('Read inbox · undefined'));
  console.log('Saved live team: inbox counts and all causal send links verified.');
 }
+
+const send = (id,text) => ({id,function:{name:'message',arguments:JSON.stringify({to:'peer',text})}});
+const ack = (id,result) => ({role:'tool',tool_call_id:id,content:JSON.stringify(result)});
+const delivered = context.RLTracerTeamMessages.deliveredFromHistory([
+  {role:'assistant',tool_calls:[send('1','one'),send('2','two'),send('3','rejected'),send('4','unconfirmed')]},
+  ack('2',{sent:true}),ack('3',{error:'unavailable'}),ack('1',{sent:true}),ack('1',{sent:true})
+], 'worker');
+assert.equal(JSON.stringify(delivered.map(e=>[e.sender,e.to,e.text])),
+  JSON.stringify([['worker','peer','two'],['worker','peer','one']]));

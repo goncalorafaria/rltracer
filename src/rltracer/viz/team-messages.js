@@ -1,5 +1,31 @@
 // Compact inbox presentation used only by the team views.
+function chatObject(value) {
+  if (typeof value !== 'string') return value;
+  try { return JSON.parse(value); } catch { return null; }
+}
+
 window.RLTracerTeamMessages = {
+  deliveredFromHistory(messages, sender) {
+    const pending = new Map();
+    const entries = [];
+    for (const m of messages) {
+      if (m.role === 'assistant') {
+        for (const call of m.tool_calls || []) {
+          if (call.id && call.function?.name === 'message') {
+            pending.set(call.id, chatObject(call.function.arguments));
+          }
+        }
+      } else if (m.role === 'tool' && pending.has(m.tool_call_id)) {
+        const args = pending.get(m.tool_call_id);
+        pending.delete(m.tool_call_id);
+        if (chatObject(m.content)?.sent === true &&
+            typeof args?.to === 'string' && typeof args.text === 'string') {
+          entries.push({event:'message', sender, to:args.to, text:args.text});
+        }
+      }
+    }
+    return entries;
+  },
   normalizeInboxItem(item) {
     if (!item || typeof item !== 'object') return item;
     return {...item, user_id: item.user_id ?? item.from, text: item.text ?? item.content};

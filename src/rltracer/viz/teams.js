@@ -50,6 +50,14 @@ function drawTeam(){
       }
     }
     const roster = t.agents.map(agent => agent.name);
+    let historyCount = 0;
+    if (!entries.some(entry => entry.event === 'message')) {
+      for (const [i,trace] of traces.entries()) {
+        const delivered = RLTracerTeamMessages.deliveredFromHistory(trace.messages, roster[i]);
+        historyCount += delivered.length;
+        entries.push(...delivered);
+      }
+    }
     const conversation = entries.map((event, index) => {
       const sender = event.sender || event.agent || 'Unknown sender';
       if (!roster.includes(sender)) roster.push(sender);
@@ -71,7 +79,8 @@ function drawTeam(){
     });
     el('agents').className = 'messages-view';
     el('agents').innerHTML = entries.length
-      ? '<ol class="team-chat" aria-label="Messages and evidence in recorded order">'+conversation.join('')+'</ol>'
+      ? (historyCount ? '<p class="muted">'+historyCount+' delivered messages, grouped by sender. Cross-agent send times were not recorded.</p>' : '')+
+        '<ol class="team-chat" aria-label="Team messages and evidence">'+conversation.join('')+'</ol>'
       : '<p>No messages or evidence publications recorded in this attempt.</p>';
     return;
   }
