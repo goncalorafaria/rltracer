@@ -79,11 +79,45 @@ window.RLTracerSpawnDiagram = (() => {
     return {lanes, nodes, edges, links, consistent};
   }
 
-  function render(container, team, traces) {
-    const graph = build(team, traces);
+  // Collapse adjacent work within each lane. Start/end nodes may be folded
+  // into a group; cross-lane links still point to that group's boundary.
+  function compact(full) {
+    const nodes = [], edges = [], links = [], mapped = [];
+    const previous = new Map();
+    for (const n of full.nodes) {
+      const milestone = ['spawn','submit','read_submissions'].includes(n.label);
+      const kind = milestone ? n.kind : 'work';
+      let group = previous.get(n.lane);
+      if (!group || milestone || group.kind !== kind || group.milestone) {
+        const id = nodes.length;
+        if (group) edges.push([group.id,id]);
+        group = {id, lane:n.lane, kind, label:n.label, items:[], milestone};
+        nodes.push(group);
+        previous.set(n.lane,group);
+      }
+      group.items.push(n);
+      mapped[n.id] = group.id;
+    }
+    for (const g of nodes) {
+      if (g.kind === 'work') {
+        const turns = g.items.filter(n => n.kind === 'turn').length;
+        const calls = g.items.filter(n => n.kind === 'tool').length;
+        const waits = g.items.filter(n => n.kind === 'wait').length;
+        g.label = [turns && (turns+' turn'+(turns===1?'':'s')), calls && !waits && (calls+' tool'+(calls===1?'':'s')), waits && (waits+' wait'+(waits===1?'':'s'))].filter(Boolean).join(' · ');
+        if (waits) g.kind = 'wait';
+      }
+    }
+    for (const [a,b,kind] of full.links) links.push([mapped[a],mapped[b],kind]);
+    if (!layout(nodes,edges.concat(links))) return full;
+    return {...full,nodes,edges,links};
+  }
+
+  function render(container, team, traces, detailed = false) {
+    const full = build(team, traces);
+    const graph = detailed ? full : compact(full);
     const {lanes, nodes, edges, links} = graph;
     const esc = s => RLTracerMessages.escapeHtml(String(s)).replaceAll('"','&quot;');
-    const x = n => 100 + n.lane * 185, y = n => 60 + n.row * 42;
+    const x = n => 100 + n.lane * 185, y = n => 22 + n.row * (detailed ? 42 : 34);
     const height = nodes.reduce((h,n) => Math.max(h,y(n)+28), 96);
     const width = lanes.length * 185 + 15;
     const line = ([a,b,kind]) => {
@@ -91,16 +125,16 @@ window.RLTracerSpawnDiagram = (() => {
       return '<path class="'+(kind || 'sequence')+'" d="M '+x(s)+' '+y(s)+' C '+x(s)+' '+mid+' '+x(t)+' '+mid+' '+x(t)+' '+y(t)+'"/>';
     };
     const shapes = nodes.map(n => {
-      const shape = n.kind === 'turn' ? '<ellipse rx="37" ry="13"/>' : '<rect x="-73" y="-13" width="146" height="26" rx="4"/>';
+      const shape = ['turn','work'].includes(n.kind) ? '<ellipse rx="72" ry="13"/>' : '<rect x="-73" y="-13" width="146" height="26" rx="4"/>';
       return '<g class="diagram-node '+n.kind+'" transform="translate('+x(n)+' '+y(n)+')" role="button" tabindex="0" data-node="'+n.id+'" aria-label="'+esc(lanes[n.lane]+' '+n.label)+'">'+shape+'<text dy="4">'+esc(n.label)+'</text></g>';
     });
     const forks = links.filter(link => link[2] === 'fork');
     const jumps = forks.map(([from,to]) => '<button data-jump="'+from+'">'+
       esc(lanes[nodes[from].lane])+' → '+esc(lanes[nodes[to].lane])+'</button>').join('');
-    container.innerHTML = '<p>Read down each agent’s lane. Blue branches show spawns, green links show reports received, and amber marks waits and returns. Spacing shows order only. Select a node to inspect its contents.</p>'+
+    container.innerHTML = '<button class="diagram-toggle">'+(detailed?'Show compact view':'Show every turn and tool')+'</button> · Blue forks · Green reports · Amber waits'+
       (graph.consistent?'':'<p>Conflicting cross-agent links were omitted.</p>')+
       '<div class="diagram-inspector"><details><summary>Selected node</summary><pre></pre></details></div>'+
-      (forks.length ? '<nav aria-label="Jump to fork" class="diagram-jumps"><button data-jump="0">Start</button>'+jumps+'</nav>' : '')+
+      (detailed && forks.length ? '<nav aria-label="Jump to fork" class="diagram-jumps"><button data-jump="0">Start</button>'+jumps+'</nav>' : '')+
       '<div class="diagram-scroll"><div class="diagram-headings" style="width:'+width+'px">'+
       lanes.map(name=>'<b>'+esc(name)+'</b>').join('')+'</div><svg aria-label="Spawn diagram" width="'+width+'" height="'+height+'">'+
       edges.map(line).join('')+links.map(line).join('')+shapes.join('')+'</svg></div>';
@@ -112,7 +146,26 @@ window.RLTracerSpawnDiagram = (() => {
       const n = nodes[Number(target.dataset.node)];
       const panel = container.querySelector('details');
       panel.querySelector('summary').textContent = lanes[n.lane]+' · '+n.label;
-      panel.querySelector('pre').textContent = JSON.stringify(n.details,null,2);
+      const body = panel.querySelector('pre');
+      body.replaceChildren();
+      if (n.items && n.items.length > 1) {
+        for (const item of n.items) {
+          const entry = document.createElement('details');
+          const title = document.createElement('summary');
+          title.textContent = item.label;
+          entry.append(title);
+          entry.ontoggle = () => {
+            if (entry.open && entry.childElementCount === 1) {
+              const content = document.createElement('pre');
+              content.textContent = JSON.stringify(item.details,null,2);
+              entry.append(content);
+            }
+          };
+          body.append(entry);
+        }
+      } else {
+        body.textContent = JSON.stringify(n.items ? n.items[0].details : n.details,null,2);
+      }
       panel.open = true;
     }
     const scroller = container.querySelector('.diagram-scroll');
@@ -124,10 +177,11 @@ window.RLTracerSpawnDiagram = (() => {
     for (const button of container.querySelectorAll('[data-jump]')) {
       button.onclick = () => jump(Number(button.dataset.jump));
     }
-    if (forks.length) jump(forks[0][0]);
+    container.querySelector('.diagram-toggle').onclick = () => render(container,team,traces,!detailed);
+    if (detailed && forks.length) jump(forks[0][0]);
     const svg = container.querySelector('svg');
     svg.onclick = inspect;
     svg.onkeydown = inspect;
   }
-  return {build, render};
+  return {build, compact, render};
 })();

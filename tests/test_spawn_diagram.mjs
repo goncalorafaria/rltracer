@@ -21,3 +21,10 @@ assert.equal(build(team,[{messages:[call('x','spawn'),reply('x',{error:'limit'})
 const sync = build(team,[{messages:[call('f','spawn'),reply('f',{agent_id:'child',status:'submitted'})]},child]);
 assert.ok(sync.nodes.some(n=>n.label==='Spawn returned'));
 assert.equal(sync.links.length,2);
+
+const compact = context.window.RLTracerSpawnDiagram.compact(graph);
+assert.ok(compact.nodes.length < graph.nodes.length);
+assert.equal(compact.links.length, graph.links.length);
+assert.equal(compact.nodes.flatMap(n => n.items).length, graph.nodes.length);
+assert.ok(compact.nodes.some(n => n.kind === 'wait' && n.label.includes('1 wait')));
+for (const [a,b] of [...compact.links,...compact.edges]) assert.ok(compact.nodes[a].row < compact.nodes[b].row);
