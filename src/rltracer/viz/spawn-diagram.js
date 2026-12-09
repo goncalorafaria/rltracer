@@ -94,11 +94,15 @@ window.RLTracerSpawnDiagram = (() => {
       const shape = n.kind === 'turn' ? '<ellipse rx="37" ry="13"/>' : '<rect x="-73" y="-13" width="146" height="26" rx="4"/>';
       return '<g class="diagram-node '+n.kind+'" transform="translate('+x(n)+' '+y(n)+')" role="button" tabindex="0" data-node="'+n.id+'" aria-label="'+esc(lanes[n.lane]+' '+n.label)+'">'+shape+'<text dy="4">'+esc(n.label)+'</text></g>';
     });
+    const forks = links.filter(link => link[2] === 'fork');
+    const jumps = forks.map(([from,to]) => '<button data-jump="'+from+'">'+
+      esc(lanes[nodes[from].lane])+' → '+esc(lanes[nodes[to].lane])+'</button>').join('');
     container.innerHTML = '<p>Read down each agent’s lane. Blue branches show spawns, green links show reports received, and amber marks waits and returns. Spacing shows order only. Select a node to inspect its contents.</p>'+
       (graph.consistent?'':'<p>Conflicting cross-agent links were omitted.</p>')+
       '<div class="diagram-inspector"><details><summary>Selected node</summary><pre></pre></details></div>'+
-      '<div class="diagram-scroll"><svg aria-label="Spawn diagram" width="'+width+'" height="'+height+'">'+
-      lanes.map((name,i)=>'<text x="'+(100+i*185)+'" y="25">'+esc(name)+'</text>').join('')+
+      (forks.length ? '<nav aria-label="Jump to fork" class="diagram-jumps"><button data-jump="0">Start</button>'+jumps+'</nav>' : '')+
+      '<div class="diagram-scroll"><div class="diagram-headings" style="width:'+width+'px">'+
+      lanes.map(name=>'<b>'+esc(name)+'</b>').join('')+'</div><svg aria-label="Spawn diagram" width="'+width+'" height="'+height+'">'+
       edges.map(line).join('')+links.map(line).join('')+shapes.join('')+'</svg></div>';
     function inspect(event) {
       if (event.type === 'keydown' && !['Enter',' '].includes(event.key)) return;
@@ -111,6 +115,16 @@ window.RLTracerSpawnDiagram = (() => {
       panel.querySelector('pre').textContent = JSON.stringify(n.details,null,2);
       panel.open = true;
     }
+    const scroller = container.querySelector('.diagram-scroll');
+    function jump(id) {
+      const node = nodes[id];
+      scroller.scrollTop = Math.max(0, y(node) - 80);
+      scroller.scrollLeft = Math.max(0, x(node) - scroller.clientWidth / 3);
+    }
+    for (const button of container.querySelectorAll('[data-jump]')) {
+      button.onclick = () => jump(Number(button.dataset.jump));
+    }
+    if (forks.length) jump(forks[0][0]);
     const svg = container.querySelector('svg');
     svg.onclick = inspect;
     svg.onkeydown = inspect;

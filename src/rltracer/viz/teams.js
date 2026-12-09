@@ -98,7 +98,13 @@ async function show(t){
   try{
     const traces=await Promise.all(t.agents.map(a=>api('/api/trajectories/'+a.id+'?team=1')));
     if(seq!==request)return;
-    loadedTeam=t;loadedTraces=traces;drawTeam();
+    loadedTeam=t;loadedTraces=traces;
+    if (!preferredView) {
+      const spawned = traces.some(trace => trace.metadata?.society?.parent_id ||
+        trace.messages.some(m => m.tool_calls?.some(c => c.function?.name === 'spawn')));
+      el('view-mode').value = spawned ? 'spawn' : 'messages';
+    }
+    drawTeam();
     el('status').textContent=t.agents.length+' teammates loaded';
   }catch(e){if(seq===request)el('status').textContent=e.message;}
 }
@@ -108,7 +114,8 @@ async function load(){++request;loadedTeam=null;loadedTraces=null;el('board').in
 const params=new URLSearchParams(location.search);
 let initialAttempt=params.get('attempt');
 selected=initialAttempt;
-if([...el('view-mode').options].some(option=>option.value===params.get('view')))el('view-mode').value=params.get('view');
+let preferredView = [...el('view-mode').options].find(option=>option.value===params.get('view'))?.value;
+if(preferredView) el('view-mode').value=preferredView;
 if(['2','4','8','16'].includes(params.get('agents')))el('agent-count').value=params.get('agents');
 el('agent-count').onchange=()=>{selected=null;list();const t=visibleTeams()[0];if(t)show(t);else el('board').innerHTML='<h1>No groups with this agent count</h1>';const u=new URL(location.href);if(el('agent-count').value)u.searchParams.set('agents',el('agent-count').value);else u.searchParams.delete('agents');history.replaceState(null,'',u);};
 if(['train','eval'].includes(params.get('split')))el('split').value=params.get('split');
@@ -130,4 +137,4 @@ async function initialize(){
 }
 initialize();
 
-el('view-mode').onchange=drawTeam;
+el('view-mode').onchange=()=>{ preferredView=el('view-mode').value; drawTeam(); };
