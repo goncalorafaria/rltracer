@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>RLTracer · Teams</title><link rel="stylesheet" href="style.css?v=tool-cards-20261001-judge-traces"><style>
-body{margin:0;background:#11151b;color:#e5eaf0;font:14px system-ui}header{padding:18px 24px;border-bottom:1px solid #344050;display:flex;gap:20px;align-items:center}a{color:#8ecaff}select,input,button{background:#202a36;color:inherit;border:1px solid #526075;padding:8px;border-radius:6px}main{display:grid;grid-template-columns:270px 1fr;height:calc(100vh - 75px)}aside{overflow:auto;padding:15px;border-right:1px solid #344050}aside button{display:block;width:100%;text-align:left;margin:8px 0;cursor:pointer}aside button.active{border-color:#8ecaff;background:#273f54}#board{overflow:auto;padding:18px}#agents{display:grid;grid-template-columns:repeat(4,minmax(260px,1fr));gap:14px;align-items:start}.agent{background:#18202a;border:1px solid #344050;border-radius:9px;overflow:hidden}.agent>h2{position:sticky;top:0;background:#202c39;margin:0;padding:14px;font-size:16px}.conversation{max-height:75vh;overflow:auto;padding:12px}.role{font-size:11px;text-transform:uppercase;color:#8ecaff;font-weight:700}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace;margin:8px 0}summary{cursor:pointer;color:#a8bacf;margin:8px 0}.muted{color:#a8bacf}#search{width:90%;margin-top:12px}h1{font-size:19px}.answer{padding:10px;background:#22382e}#status{margin-left:auto;color:#a8bacf}
+body{margin:0;background:#11151b;color:#e5eaf0;font:14px system-ui}header{padding:18px 24px;border-bottom:1px solid #344050;display:flex;gap:20px;align-items:center}a{color:#8ecaff}select,input,button{background:#202a36;color:inherit;border:1px solid #526075;padding:8px;border-radius:6px}main{display:grid;grid-template-columns:270px 1fr;height:calc(100vh - 75px)}aside{overflow:auto;padding:15px;border-right:1px solid #344050}aside button{display:block;width:100%;text-align:left;margin:8px 0;cursor:pointer}aside button.active{border-color:#8ecaff;background:#273f54}#board{overflow:auto;padding:18px}#agents{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;align-items:start}.agent{background:#18202a;border:1px solid #344050;border-radius:9px;overflow:hidden}.agent>h2{position:sticky;top:0;background:#202c39;margin:0;padding:14px;font-size:16px}.conversation{max-height:75vh;overflow:auto;padding:12px}.role{font-size:11px;text-transform:uppercase;color:#8ecaff;font-weight:700}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace;margin:8px 0}summary{cursor:pointer;color:#a8bacf;margin:8px 0}.muted{color:#a8bacf}#search{width:90%;margin-top:12px}h1{font-size:19px}.answer{padding:10px;background:#22382e}#status{margin-left:auto;color:#a8bacf}
 
 /* Compact sizing only; message colors and cards come from Explorer's stylesheet. */
 header{height:auto;min-height:64px;flex-wrap:wrap;padding:12px 18px;gap:14px}
@@ -54,9 +54,44 @@ main{height:calc(100vh - 65px);grid-template-columns:240px minmax(0,1fr)}
 .causal-graph{position:relative}.causal-graph .causal-grid{row-gap:24px;column-gap:8px}.causal-edges{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;overflow:visible}.causal-edges>path{fill:none;stroke:#7c9cff;stroke-width:1.5;opacity:.65}.causal-event-index{font:9px monospace;color:var(--muted);margin-bottom:5px}.causal-graph .causal-heading{z-index:2}
 .causal-event.leader{border-left:3px solid #c19bff;background:#241d33}
 .leader-summary{padding:9px 12px;background:#241d33;font-size:12px;overflow-wrap:anywhere}
-.leader-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.leader-overview{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:14px}
 .leader-overview>div>b{display:block;padding:5px 12px}
 .leader-summary.invalid,.causal-event.leader.invalid{color:#ffb5a8}
 .causal-event.wait{border-left:3px solid #bd9af7}.causal-event.wait.invalid{border-left-color:#ef8b8b}
 .fixed-leader-badge{display:inline-block;margin-left:6px;padding:2px 6px;border:1px solid #d6b86c;border-radius:5px;background:#352d1a;color:#ffe3a1;font-size:11px;font-weight:600;vertical-align:middle}
-</style></head><body><header><b>RLTracer · Team attempts</b><a id="explorer-link" href="/explorer">Original Explorer</a><label>View <select id="view-mode"><option value="causal">Causal timeline</option><option value="conversations">Agent conversations</option></select></label><label>Split <select id="split"><option value="train">train</option><option value="eval">eval</option></select></label><label>Step <select id="steps"></select></label><button id="refresh">Refresh</button><span id="status">Loading…</span></header><main><aside><div class="muted">One attempt = four teammates.<br>Agents keep separate histories.</div><input id="search" placeholder="Find team, prompt group, or agent"><nav id="teams"></nav></aside><section id="board"><h1>Select a team attempt</h1><p class="muted">All teammates appear together. Reasoning and initial instructions are collapsed.</p></section></main><script src="message-renderer.js?v=shared-messages-20261013"></script><script src="team-messages.js?v=fixedleader-20261021"></script><script src="causal.js?v=fixedleader-20261021"></script><script src="teams.js?v=fixedleader-20261021"></script></body></html>
+
+#agents.chronological-view{display:block;min-width:900px}
+.chrono-grid{display:grid;grid-template-columns:80px repeat(var(--lanes),minmax(190px,1fr));font-size:11px}
+.chrono-heading{position:sticky;top:0;background:#202c39;padding:10px;z-index:2;font-weight:700}
+.chrono-time{padding:10px 4px;color:#a8bacf;font:11px monospace;border-bottom:1px solid #283442}
+.chrono-cell{padding:5px;min-width:0;border-left:1px solid #283442;border-bottom:1px solid #283442}
+.chrono-state{color:#8695a8;font-size:10px;padding:12px 8px}
+.chrono-card{padding:8px;background:#18202a;border-radius:5px;border-left:3px solid #66778b;overflow-wrap:anywhere;scroll-margin-top:80px}
+.chrono-card>div{margin-top:5px}.chrono-card.sent{border-color:#7c9cff}.chrono-card.read{border-color:#53ad7a}.chrono-card.wait{border-color:#bd9af7}.chrono-card.inference{border-color:#e5b36b}.chrono-card.finished{border-color:#63baac}
+.chrono-message{white-space:pre-wrap;max-height:220px;overflow:auto}.chrono-card:target{outline:2px solid #f1cb7d}
+#agents.messages-view{display:block}
+.team-chat{list-style:none;max-width:54rem;margin:0 auto;padding:8px 0 32px}
+.chat-publication{margin:2px 0 5px 3px;font-size:12px;line-height:1.3;color:#a5b1c0;overflow-wrap:anywhere}.chat-publication b{font-weight:500;color:hsl(var(--sender-hue),55%,75%)}
+.chat-row{margin:0 0 16px;--ink:hsl(var(--sender-hue),75%,77%)}
+.chat-meta{display:flex;align-items:baseline;gap:10px;margin:0 0 5px 3px;font-size:13px}
+.chat-meta b{color:var(--ink)}.chat-meta span,.chat-meta small{color:#bec8d5}
+.chat-meta small{margin-left:auto;font-variant-numeric:tabular-nums}
+.chat-bubble{width:fit-content;max-width:100%;box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere;padding:9px 14px;line-height:1.5;background:hsl(var(--sender-hue),30%,17%);border-left:3px solid var(--ink);border-radius:2px 13px 13px 13px}
+
+#agents.spawn-diagram{display:block;min-width:0}
+.diagram-scroll{max-height:70vh;overflow:auto;background:#101820}
+.diagram-scroll text{fill:#e3ebf5;font:12px system-ui;text-anchor:middle;pointer-events:none}
+.diagram-scroll path{fill:none;stroke:#526476;stroke-width:1.6}
+.diagram-scroll .fork{stroke:#73b4ff;stroke-width:2.5}.diagram-scroll .report{stroke:#6ecaa8;stroke-dasharray:5 3}
+.diagram-node{cursor:pointer}.diagram-node rect{fill:#203142;stroke:#637c94}.diagram-node ellipse{fill:#283e5b;stroke:#89b8fa}
+.diagram-node.wait rect,.diagram-node.return rect{fill:#564326;stroke:#e2b363}
+.diagram-node:focus>*:first-child,.diagram-node:hover>*:first-child{stroke:white;stroke-width:2}
+.diagram-inspector{margin:8px 0}.diagram-inspector pre{white-space:pre-wrap;overflow:auto;max-height:22vh}
+
+.diagram-headings{display:flex;position:sticky;top:0;z-index:1;background:#203044;border-bottom:1px solid #54677b;padding-left:7px;box-sizing:border-box}
+.diagram-headings b{flex:0 0 185px;text-align:center;padding:6px 0}
+.diagram-jumps{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;max-height:90px;overflow:auto}
+.diagram-jumps button{cursor:pointer;color:#cce4ff}
+.diagram-scroll svg{display:block;max-width:none}
+@media(max-width:800px){aside{max-height:20vh}header{flex-wrap:wrap;gap:6px;padding:8px}main{grid-template-columns:minmax(0,1fr)}}
+</style></head><body><header><b>RLTracer · Team attempts</b><a id="explorer-link" href="/explorer">Original Explorer</a><label>Agents <select id="agent-count"><option value="">All sizes</option><option>2</option><option>4</option><option>8</option><option>16</option></select></label><label>View <select id="view-mode"><option value="messages">Group chat</option><option value="spawn">Spawn diagram</option><option value="chronological">Chronological timeline</option><option value="causal">Causal timeline</option><option value="conversations">Agent conversations</option></select></label><label>Split <select id="split"><option value="train">train</option><option value="eval">eval</option></select></label><label>Step <select id="steps"></select></label><button id="refresh">Refresh</button><span id="status">Loading…</span></header><main><aside><div class="muted">Each attempt contains its saved agents.<br>Agents keep separate histories.</div><input id="search" placeholder="Find team, prompt group, or agent"><nav id="teams"></nav></aside><section id="board"><h1>Select a team attempt</h1><p class="muted">All teammates appear together. Reasoning and initial instructions are collapsed.</p></section></main><script src="message-renderer.js?v=shared-messages-20261013"></script><script src="team-messages.js?v=chat-deliveries"></script><script src="causal.js?v=inbox-schema-20261105"></script><script src="chronological.js?v=inbox-schema-20261105"></script><script src="spawn-diagram.js?v=compact-forks"></script><script src="teams.js?v=chat-deliveries"></script></body></html>

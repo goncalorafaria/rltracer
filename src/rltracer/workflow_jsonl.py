@@ -25,6 +25,11 @@ def _messages(record: dict[str, Any]) -> list[dict[str, object]]:
     row = record.get("final_row", record)
     if not isinstance(row, dict):
         return []
+    # Native search-agent traces store messages on nodes.
+    if isinstance(row.get("nodes"), list):
+        return [dict(node["message"]) for node in row["nodes"]
+                if isinstance(node, dict) and isinstance(node.get("message"), dict)
+                and isinstance(node["message"].get("role"), str)]
     rubric = row.get("rubric")
     if not isinstance(rubric, dict):
         return []
@@ -51,7 +56,7 @@ class WorkflowJSONLAdapter:
             raise ValueError(f"Workflow JSONL file does not exist: {self.jsonl_path}")
         self.rollout_dir = self.jsonl_path.parent
         self.prompt_parser = default_prompt_parser
-        self.db = sqlite3.connect(index_path or self.jsonl_path.with_suffix(".rltracer.sqlite"))
+        self.db = sqlite3.connect(index_path or self.jsonl_path.with_suffix(".rltracer.sqlite"), check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(
             "CREATE TABLE IF NOT EXISTS indexed_steps(step INTEGER PRIMARY KEY, signature TEXT);"
@@ -80,7 +85,7 @@ class WorkflowJSONLAdapter:
         if step != 0:
             raise KeyError(step)
         stat = self.jsonl_path.stat()
-        signature = "workflow-jsonl-v1:" + hashlib.sha256(f"{self.jsonl_path}:{stat.st_mtime_ns}:{stat.st_size}".encode()).hexdigest()
+        signature = "workflow-jsonl-v2:" + hashlib.sha256(f"{self.jsonl_path}:{stat.st_mtime_ns}:{stat.st_size}".encode()).hexdigest()
         existing = self.db.execute("SELECT signature FROM indexed_steps WHERE step=?", (step,)).fetchone()
         if existing and existing["signature"] == signature:
             return

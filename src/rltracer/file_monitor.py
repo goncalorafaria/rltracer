@@ -37,6 +37,7 @@ class FileMonitorAdapter:
         self._first_step_cache: dict[tuple[str, int, int, int], tuple[int | None, str | None]] = {}
         self.db = sqlite3.connect(index_path or stream / ".rltracer.sqlite", check_same_thread=False)
         self._metric_offset = 0
+        self._compressed_pending = {}
         self._files_cache = []
         self._files_checked = 0.0
         self.db.row_factory = sqlite3.Row
@@ -54,6 +55,7 @@ class FileMonitorAdapter:
         if "split" not in columns:
             self.db.execute("ALTER TABLE trajectories ADD COLUMN split TEXT")
         self.db.execute("CREATE INDEX IF NOT EXISTS by_step_split_prompt ON trajectories(step, split, prompt_key, id)")
+        self.db.execute("CREATE INDEX IF NOT EXISTS by_shard ON trajectories(shard)")
         # A per-file cursor replaces the old per-step, ordered-stream cache.
         self.db.execute("CREATE TABLE IF NOT EXISTS stream_cursors(path TEXT PRIMARY KEY, inode TEXT, size INTEGER, mtime_ns INTEGER, offset INTEGER)")
         self.db.execute("CREATE TABLE IF NOT EXISTS monitor_index_version(version INTEGER)")
@@ -304,7 +306,7 @@ class FileMonitorAdapter:
         # Rollouts finish asynchronously: any chunk can contain any step/split.
         # Index all completed records once, then consume only appended bytes.
         deadline = time.monotonic() + 2.0
-        files = self._files()
+        files = sorted(self._files(), reverse=True)
         paths = {str(path) for path in files}
         with self.db:
             for row in self.db.execute("SELECT path FROM stream_cursors").fetchall():
@@ -320,7 +322,7 @@ class FileMonitorAdapter:
                 plain = path.name.endswith(".jsonl")
                 append = saved and plain and saved["inode"] == inode and (stat.st_size > saved["size"] or (stat.st_size == saved["size"] and stat.st_mtime_ns == saved["mtime_ns"]))
                 offset = saved["offset"] if append else 0
-                if not append:
+                if not append and str(path) not in self._compressed_pending:
                     self.db.execute("DELETE FROM trajectories WHERE shard=?", (str(path),))
                 if plain:
                     with path.open("rb") as handle:
@@ -341,10 +343,17 @@ class FileMonitorAdapter:
                             if time.monotonic() >= deadline:
                                 break
                 else:
-                    # Compressed chunks cannot be sought by uncompressed offset.
-                    for row_i, record in self._records(path):
+                    # Retain the decoder across requests so large compressed chunks
+                    # obey the same time budget as plain JSONL streams.
+                    iterator = self._compressed_pending.setdefault(str(path), self._records(path))
+                    offset = 0
+                    for row_i, record in iterator:
                         self._index_record(path, row_i, record, None)
-                    offset = stat.st_size
+                        if time.monotonic() >= deadline:
+                            break
+                    else:
+                        self._compressed_pending.pop(str(path), None)
+                        offset = stat.st_size
                 self.db.execute(
                     "INSERT OR REPLACE INTO stream_cursors VALUES(?,?,?,?,?)",
                     (str(path), inode, stat.st_size, stat.st_mtime_ns, offset),
